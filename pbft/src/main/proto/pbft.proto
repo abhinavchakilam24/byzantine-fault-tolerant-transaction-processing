@@ -1,0 +1,285 @@
+// I have used ChatGPT to generate a part of this file as I am not much familiar with gRPCs.
+
+syntax = "proto3";
+
+package pbft;
+
+option java_multiple_files = true;
+option java_package = "org.example.pbft.grpc";
+import "google/protobuf/empty.proto";
+
+// Service for nodes to communicate with each other
+service NodeService {
+  // Leader -> Backups
+  rpc PrePrepare(PrePrepareMessage) returns (Ack);
+
+  //Backups -> Collector (Leader)
+  rpc SendPrepare(PrepareMessage) returns (Ack);
+
+  // Collector (Leader) -> Backups
+  rpc BroadcastPrepare(CollectedPreparations) returns (Ack);
+
+  // Backups -> Collector (Leader)
+  rpc SendCommit(CommitMessage) returns (Ack);
+
+  //Collector (Leader) -> Backups
+  rpc BroadcastCommit(CollectedCommits) returns (Ack);
+
+  // Checkpoint dissemination
+  rpc SendCheckpoint(CheckpointMessage) returns (Ack);
+
+  //replicas to forward requests to the leader
+  rpc ForwardClientRequest(ClientRequest) returns (Ack);
+
+  // View-change messages
+  rpc ViewChange(ViewChangeMessage) returns (Ack);
+  rpc NewView(NewViewMessage) returns (Ack);
+}
+
+service ClientReplyService {
+  rpc SendReply(ClientReply) returns (Ack);
+}
+
+// Service for clients to communicate with nodes
+service ClientService {
+
+  rpc SubmitTransfer(ClientRequest) returns (ClientReply);
+  rpc GetBalance(ClientRequest) returns (ClientReply);
+
+  rpc Reset(google.protobuf.Empty) returns (google.protobuf.Empty);
+  // per-set configuration
+  rpc ConfigureLiveNodes(ConfigureLiveNodesRequest) returns (Ack);
+  rpc ConfigureAttacks(ConfigureAttacksRequest) returns (Ack);
+
+  // Print functions
+  rpc PrintDB(PrintRequest) returns (DBResponse);
+  rpc PrintLog(PrintRequest) returns (LogResponse);
+  rpc PrintStatus(PrintStatusRequest) returns (StatusResponse);
+  rpc PrintView(PrintRequest) returns (ViewResponse);
+  rpc PrintCheckpoint(PrintRequest) returns (CheckpointResponse);
+}
+
+message Ack {
+  bool success = 1;
+}
+
+message TransferRequest {
+  string sender_id = 1;
+  string receiver_id = 2;
+  int64 amount = 3;
+}
+
+message BalanceRequest {
+  string account_id = 1;
+}
+
+message ClientRequest {
+
+  oneof request_type {
+    TransferRequest transfer = 1;
+    BalanceRequest balance = 2;
+    // SmallBank operations
+    SmallBankBalance sb_balance = 6;
+    SmallBankDepositChecking sb_deposit_checking = 7;
+    SmallBankTransactSavings sb_transact_savings = 8;
+    SmallBankWriteCheck sb_write_check = 9;
+    SmallBankSendPayment sb_send_payment = 10;
+    SmallBankAmalgamate sb_amalgamate = 11;
+  }
+  string client_id = 3;
+  int64 timestamp = 4;
+  bytes signature = 5;
+}
+
+message SmallBankBalance { string account_id = 1; }
+
+message SmallBankDepositChecking {
+  string account_id = 1;
+  int64 amount = 2;
+}
+
+message SmallBankTransactSavings {
+  string account_id = 1;
+  int64 amount = 2; // positive=deposit, negative=withdraw
+}
+
+message SmallBankWriteCheck {
+  string account_id = 1;
+  int64 amount = 2;
+}
+
+message SmallBankSendPayment {
+  string from_id = 1;
+  string to_id = 2;
+  int64 amount = 3;
+}
+
+message SmallBankAmalgamate {
+  string from_id = 1;
+  string to_id = 2;
+}
+
+message ClientReply {
+  bool success = 1;
+  oneof result {
+    int64 balance_amount = 2;
+    string error_message = 3;
+  }
+  int64 view = 4;
+  int64 timestamp = 5;
+  bytes signature = 6;
+  string client_id = 7;
+  int32 replica_id = 8;
+}
+
+
+//Pre-prepare
+message PrePrepareMessage {
+  int32 replica_id = 1;
+  int64 view = 2;
+  int64 sequence_number = 3;
+  bytes request_digest = 4;
+  ClientRequest request = 5;
+  bytes signature = 6;
+}
+
+// Sent from Backup -> Collector (Leader)
+message PrepareMessage {
+  int64 view = 1;
+  int64 sequence_number = 2;
+  bytes request_digest = 3;
+  int32 replica_id = 4;
+  bytes signature = 5;
+}
+
+//Sent from Backup -> Collector (Leader)
+message CommitMessage {
+  int64 view = 1;
+  int64 sequence_number = 2;
+  bytes request_digest = 3;
+  int32 replica_id = 4;
+  bytes signature = 5;
+}
+
+// PBFT Collector Messages
+
+// Sent from Collector -> Backups
+message CollectedPreparations {
+  int64 view = 1;
+  int64 sequence_number = 2;
+  bytes request_digest = 3;
+  // The n-f signed Prepare messages collected by the leader
+  repeated PrepareMessage prepare_messages = 4;
+  bytes collector_signature = 5;
+  ClientRequest request = 6;
+}
+
+// Sent from Collector -> Backups
+message CollectedCommits {
+  int64 view = 1;
+  int64 sequence_number = 2;
+  bytes request_digest = 3;
+  // The n-f signed Commit messages collected by the leader
+  repeated CommitMessage commit_messages = 4;
+  bytes collector_signature = 5;
+}
+
+//View Change Messages
+
+message ViewChangeMessage {
+  int64 new_view = 1;
+  int32 replica_id = 2;
+  // Set of prepared requests
+  repeated CollectedPreparations prepared_proofs = 3;
+  bytes signature = 4;
+  CheckpointCertificate stable_checkpoint = 5;
+}
+
+message NewViewMessage {
+  int64 new_view = 1;
+  // The 2f+1 view-change messages
+  repeated ViewChangeMessage view_change_messages = 2;
+  // The set of re-proposed PrePrepare messages
+  repeated PrePrepareMessage pre_prepare_messages = 3;
+  bytes signature = 4;
+}
+
+//Checkpointing
+
+message CheckpointMessage {
+  int32 replica_id = 1;
+  int64 sequence_number = 2;
+  bytes state_digest = 3;
+  bytes signature = 4;
+}
+
+message CheckpointCertificate {
+  int64 sequence_number = 1;
+  bytes state_digest = 2;
+  repeated CheckpointMessage proofs = 3;
+}
+
+// Simple request with node ID
+message PrintRequest {
+  int32 node_id = 1;
+}
+
+// Simple request with sequence number
+message PrintStatusRequest {
+  int64 sequence_number = 1;
+}
+
+// Response for PrintDB
+message DBResponse {
+  int32 node_id = 1;
+  map<string, int64> balances = 2;
+}
+
+// Response for PrintLog
+message LogResponse {
+  int32 node_id = 1;
+  repeated LogEntry entries = 2;
+}
+
+message LogEntry {
+  int64 sequence_number = 1;
+  string transaction_info = 2;
+  string status = 3;
+}
+
+// Response for PrintStatus
+message StatusResponse {
+  int32 node_id = 1;
+  int64 sequence_number = 2;
+  string status = 3;
+}
+
+// Response for PrintView
+message ViewResponse {
+  int32 node_id = 1;
+  repeated NewViewMessage new_view_messages = 2;
+}
+
+// Response for PrintCheckpoint
+message CheckpointEntry {
+  int64 sequence_number = 1;
+  bytes state_digest = 2;
+  repeated CheckpointMessage proofs = 3;
+}
+
+message CheckpointResponse {
+  int32 node_id = 1;
+  int64 last_stable_sequence_number = 2;
+  bytes last_stable_digest = 3;
+  repeated CheckpointEntry entries = 4;
+}
+
+message ConfigureLiveNodesRequest {
+  repeated int32 live_node_ids = 1;
+}
+
+message ConfigureAttacksRequest {
+  bool enabled = 1;
+  repeated int32 byzantine_node_ids = 2;
+  string attacks_spec = 3; // e.g., "time; dark(n3); equivocation(n2,n5)"
+}

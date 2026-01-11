@@ -1,0 +1,40 @@
+# Gradle
+.gradle/
+.gradle_user_home/
+**/build/
+**/out/
+**/bin/
+!gradle/wrapper/gradle-wrapper.jar
+!gradle/wrapper/gradle-wrapper.properties
+!gradlew
+!gradlew.bat
+
+# Kotlin/Java
+.kotlin/
+*.class
+*.log
+
+# IDEs
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+out/
+
+# Eclipse/NetBeans (safety)
+.classpath
+.project
+.settings/
+.nb-gradle/
+nbbuild/
+dist/
+nbdist/
+
+# macOS
+.DS_Store
+
+# Misc
+Thumbs.db
+*.swp
+*.swo
