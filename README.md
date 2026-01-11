@@ -87,13 +87,3 @@ Start servers as in step 3, then run the benchmark driver:
 Outputs:
 - Console summary with throughput and per-op latency percentiles
 - CSV metrics under `persistent_storage/sb_metrics_<timestamp>.csv`
-
-
-Disclaimer:
-
-- I used ChatGPT for inital project scallfolding on the client side, which includes csv parsing, console commands.
-- I have taken the help of LLMs while implementing smallBank/Benchmarking.
-- I have used ChatGPT for writing the developer functions - printLog, printView, printStatus, printDB, printCheckpoint.
-- I have taken inspiration from chatGPT while implementing the view change mechanism
-
-
